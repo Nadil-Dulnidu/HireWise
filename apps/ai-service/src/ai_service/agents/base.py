@@ -52,7 +52,7 @@ class BaseAgent(ABC):
         max_tokens: Optional[int] = None,
     ) -> T:
         """
-        Invokes the structured LLM with Gemini / Vertex AI and validates output against self.schema.
+        Invokes the structured LLM with OpenAI and validates output against self.schema.
         Sanitizes user input and logs security warnings if injection patterns are detected.
         Model is configured via .env, while temperature and token limits are specified per-agent.
         """

@@ -1,6 +1,6 @@
 import os
 import re
-from typing import Type, TypeVar, Optional, Any, List
+from typing import Type, TypeVar, Optional, Any
 from pydantic import BaseModel
 from ai_service.core.config import settings
 from ai_service.core.logging import logger
@@ -10,43 +10,22 @@ from ai_service.models.schemas import (
     CandidateEvaluation,
     RecommendationType,
     InterviewQuestionsPayload,
-    GeneratedQuestion,
-    QuestionCategory,
-    DifficultyLevel,
-    SchedulingRecommendation,
-    RecommendedSlot,
 )
 
 T = TypeVar("T", bound=BaseModel)
 
-
-def is_vertex_configured() -> bool:
-    """Checks if Google Cloud Vertex AI infrastructure / ADC / Service Account is configured."""
-    if settings.USE_VERTEX_AI:
-        return True
-    if settings.VERTEX_PROJECT_ID or settings.GOOGLE_CLOUD_PROJECT or settings.GCP_PROJECT_ID:
-        return True
-    # Auto-detect Cloud Run / Google Cloud container runtime
-    if os.environ.get("K_SERVICE") or os.environ.get("K_REVISION") or os.environ.get("GOOGLE_CLOUD_PROJECT") or os.environ.get("GCP_PROJECT_ID"):
-        return True
-    if settings.GOOGLE_APPLICATION_CREDENTIALS_JSON or os.environ.get("GOOGLE_APPLICATION_CREDENTIALS_JSON"):
-        return True
-    cred_file = settings.GOOGLE_APPLICATION_CREDENTIALS or os.environ.get("GOOGLE_APPLICATION_CREDENTIALS")
-    if cred_file:
-        if cred_file.strip().startswith("{") or os.path.exists(cred_file):
-            return True
-    # Standard ADC paths (Linux container / Unix)
-    default_adc = os.path.expanduser("~/.config/gcloud/application_default_credentials.json")
-    if os.path.exists(default_adc):
-        return True
-    return False
+_PLACEHOLDER_PREFIXES = ("your_", "your-", "sk-your", "sk_your", "replace", "placeholder")
 
 
-def is_google_api_configured() -> bool:
-    """Checks if a valid Google Gemini API key or Vertex AI / ADC configuration is set."""
-    if bool(settings.GOOGLE_API_KEY and len(settings.GOOGLE_API_KEY.strip()) > 5):
-        return True
-    return is_vertex_configured()
+def is_openai_configured() -> bool:
+    """Checks if a non-placeholder OpenAI API key is configured."""
+    raw_key = (settings.OPENAI_API_KEY or os.environ.get("OPENAI_API_KEY") or "").strip()
+    if len(raw_key) <= 10:
+        return False
+    lowered = raw_key.lower()
+    if any(lowered.startswith(prefix) for prefix in _PLACEHOLDER_PREFIXES) or "placeholder" in lowered:
+        return False
+    return True
 
 
 def get_llm(
@@ -55,113 +34,35 @@ def get_llm(
     max_tokens: Optional[int] = None,
 ):
     """
-    Initializes and returns LangChain ChatVertexAI or ChatGoogleGenerativeAI instance.
-    Supports Vertex AI (via Service Account JSON key or Application Default Credentials)
-    and Google AI Studio API key.
+    Initializes and returns a LangChain ChatOpenAI instance.
     Model is configured via .env, while temperature and token limits are specified per-agent.
     """
-    if not is_google_api_configured():
+    if not is_openai_configured():
         logger.info(
-            "Neither Google API Key nor Vertex AI ADC configured. Using Mock LLM simulation for local execution."
+            "OpenAI API Key is not configured (or is a placeholder). Using Mock LLM simulation for local execution."
         )
         return None
 
-    target_model = model or settings.GEMINI_MODEL
-    target_temperature = temperature
-    target_max_tokens = max_tokens
+    target_model = model or settings.OPENAI_MODEL
+    api_key = (settings.OPENAI_API_KEY or os.environ.get("OPENAI_API_KEY") or "").strip()
 
-    # 1. Prefer Vertex AI / Service Account / ADC when USE_VERTEX_AI is True or API Key is absent
-    if is_vertex_configured() and (settings.USE_VERTEX_AI or not settings.GOOGLE_API_KEY):
-        try:
-            from langchain_google_vertexai import ChatVertexAI
-            import google.auth
-            import json
+    try:
+        from langchain_openai import ChatOpenAI
 
-            project = (
-                settings.VERTEX_PROJECT_ID
-                or settings.GOOGLE_CLOUD_PROJECT
-                or settings.GCP_PROJECT_ID
-                or os.environ.get("GCP_PROJECT_ID")
-                or os.environ.get("GOOGLE_CLOUD_PROJECT")
-                or os.environ.get("GCP_PROJECT")
-                or "hirewise-509609"
-            )
-            location = (
-                settings.VERTEX_LOCATION
-                or settings.GCP_REGION
-                or os.environ.get("GCP_REGION")
-                or "us-central1"
-            )
-            raw_json = settings.GOOGLE_APPLICATION_CREDENTIALS_JSON or os.environ.get("GOOGLE_APPLICATION_CREDENTIALS_JSON")
-            cred_file = settings.GOOGLE_APPLICATION_CREDENTIALS or os.environ.get("GOOGLE_APPLICATION_CREDENTIALS")
+        kwargs: dict[str, Any] = {
+            "model": target_model,
+            "api_key": api_key,
+            "temperature": temperature,
+        }
+        if settings.OPENAI_BASE_URL:
+            kwargs["base_url"] = settings.OPENAI_BASE_URL
+        if max_tokens is not None:
+            kwargs["max_tokens"] = max_tokens
 
-            # Check if GOOGLE_APPLICATION_CREDENTIALS was passed directly as a raw JSON string
-            if not raw_json and cred_file and cred_file.strip().startswith("{"):
-                raw_json = cred_file
-                cred_file = None
-
-            credentials = None
-            if raw_json:
-                try:
-                    data = json.loads(raw_json)
-                    credentials, auth_proj = google.auth.load_credentials_from_dict(data)
-                    if not project and auth_proj:
-                        project = auth_proj
-                    logger.info("Loaded Google credentials from JSON string")
-                except Exception as ex:
-                    logger.warning(f"Failed to load credentials from JSON string: {ex}")
-            elif cred_file and os.path.exists(cred_file):
-                try:
-                    credentials, auth_proj = google.auth.load_credentials_from_file(cred_file)
-                    if not project and auth_proj:
-                        project = auth_proj
-                    logger.info(f"Loaded Google credentials from: {cred_file}")
-                except Exception as ex:
-                    logger.warning(f"Failed to load credentials from {cred_file}: {ex}")
-            else:
-                try:
-                    credentials, auth_proj = google.auth.default()
-                    if not project and auth_proj:
-                        project = auth_proj
-                    logger.info(f"Discovered Application Default Credentials (project: {project})")
-                except Exception as ex:
-                    logger.debug(f"Default ADC auto-detection returned: {ex}")
-
-            kwargs: dict[str, Any] = {
-                "model_name": target_model,
-                "temperature": target_temperature,
-                "location": location,
-            }
-            if project:
-                kwargs["project"] = project
-            if credentials:
-                kwargs["credentials"] = credentials
-            if target_max_tokens:
-                kwargs["max_output_tokens"] = target_max_tokens
-
-            logger.info(f"Initialized ChatVertexAI with model '{target_model}', project '{project}', location '{location}'")
-            return ChatVertexAI(**kwargs)
-        except Exception as ex:
-            logger.error(f"Failed to initialize ChatVertexAI: {ex}. Falling back to API Key if available.")
-
-    # 2. Google AI Studio / Gemini API Key
-    if settings.GOOGLE_API_KEY and len(settings.GOOGLE_API_KEY.strip()) > 5:
-        try:
-            from langchain_google_genai import ChatGoogleGenerativeAI
-
-            kwargs = {
-                "model": target_model,
-                "google_api_key": settings.GOOGLE_API_KEY,
-                "temperature": target_temperature,
-                "convert_system_message_to_human": True,
-            }
-            if target_max_tokens:
-                kwargs["max_output_tokens"] = target_max_tokens
-
-            logger.info(f"Initialized ChatGoogleGenerativeAI with model '{target_model}'")
-            return ChatGoogleGenerativeAI(**kwargs)
-        except Exception as ex:
-            logger.error(f"Failed to initialize ChatGoogleGenerativeAI: {ex}")
+        logger.info(f"Initialized ChatOpenAI with model '{target_model}'")
+        return ChatOpenAI(**kwargs)
+    except Exception as ex:
+        logger.error(f"Failed to initialize ChatOpenAI: {ex}")
 
     logger.warning("No live LLM provider could be initialized. Falling back to Mock LLM simulation.")
     return None
@@ -169,7 +70,7 @@ def get_llm(
 
 class MockStructuredLLM:
     """
-    Simulates structured agent responses when Google API Key is not configured.
+    Simulates structured agent responses when an OpenAI API key is not configured.
     Dynamically extracts context from prompts to ensure realistic, deterministic test runs.
     """
 

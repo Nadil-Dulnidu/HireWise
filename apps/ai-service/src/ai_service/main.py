@@ -35,7 +35,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title=settings.PROJECT_NAME,
     version=settings.VERSION,
-    description="HireWise Multi-Agent AI Orchestrator powered by LangGraph and Google Vertex/Gemini",
+    description="HireWise Multi-Agent AI Orchestrator powered by LangGraph and OpenAI",
     docs_url="/docs",
     redoc_url="/redoc",
     lifespan=lifespan,

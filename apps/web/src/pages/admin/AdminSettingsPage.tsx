@@ -319,12 +319,12 @@ export function AdminSettingsPage() {
 
             <div className="space-y-2.5 pt-2 text-xs">
               <div className="bg-white p-3 rounded-xl border border-slate-200">
-                <span className="font-mono text-[11px] text-slate-500 block">GEMINI_MODEL</span>
-                <span className="font-semibold text-slate-800 text-xs">gemini-2.5-flash / gemini-2.5-pro</span>
+                <span className="font-mono text-[11px] text-slate-500 block">OPENAI_MODEL</span>
+                <span className="font-semibold text-slate-800 text-xs">gpt-4o-mini / gpt-4o</span>
               </div>
               <div className="bg-white p-3 rounded-xl border border-slate-200">
-                <span className="font-mono text-[11px] text-slate-500 block">GEMINI_EMBEDDING_MODEL</span>
-                <span className="font-semibold text-slate-800 text-xs">text-embedding-004</span>
+                <span className="font-mono text-[11px] text-slate-500 block">OPENAI_EMBEDDING_MODEL</span>
+                <span className="font-semibold text-slate-800 text-xs">text-embedding-3-small</span>
               </div>
               <div className="bg-white p-3 rounded-xl border border-slate-200">
                 <span className="font-mono text-[11px] text-slate-500 block">PER-AGENT TUNING</span>

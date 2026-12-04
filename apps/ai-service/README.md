@@ -1,6 +1,6 @@
 # HireWise AI Service (`apps/ai-service`)
 
-> **FastAPI & LangGraph Multi-Agent Orchestrator** — Deterministic candidate screening, resume parsing, anti-bias validation, question generation, and scheduling engine powered by Google Cloud Vertex AI (Gemini).
+> **FastAPI & LangGraph Multi-Agent Orchestrator** — Deterministic candidate screening, resume parsing, anti-bias validation, question generation, and scheduling engine powered by OpenAI (LangChain).
 
 ---
 
@@ -12,7 +12,7 @@ The AI Service is structured using Python 3.11, FastAPI, and LangGraph:
 - **Specialized Agents (`src/ai_service/agents/`)**:
   1. `job_analysis_agent.py`: Parses job requirements into weighted evaluation rubrics.
   2. `resume_analysis_agent.py`: Extracts structured work history, education, and technical toolsets from PDF/DOCX.
-  3. `candidate_evaluation_agent.py`: Computes semantic match scores and detailed gap analyses using Gemini.
+  3. `candidate_evaluation_agent.py`: Computes semantic match scores and detailed gap analyses using OpenAI.
   4. `validation_agent.py`: Audits scoring integrity, checks bias heuristics, and flags edge cases.
   5. `question_generator_agent.py`: Formulates customized interview questions with scoring criteria.
   6. `scheduling_agent.py`: Harmonizes candidate and interviewer timeslots.
@@ -26,7 +26,7 @@ The AI Service is structured using Python 3.11, FastAPI, and LangGraph:
 ### Prerequisites
 - Python 3.11+
 - [Poetry](https://python-poetry.org/) or standard `pip`
-- Google Cloud SDK authenticated with Vertex AI access (`gcloud auth application-default login`)
+- OpenAI API key (`OPENAI_API_KEY`) for live LLM execution (or omit for local mock simulation)
 - Running PostgreSQL database
 
 ### Configuration
@@ -38,8 +38,8 @@ DATABASE_URL=postgresql://hirewise_user:hirewise_secure_password_dev@localhost:5
 DOTNET_API_BASE_URL=http://localhost:5101
 AI_SERVICE_API_KEY=hw_ai_service_secret_key
 AI_SERVICE_INTERNAL_KEY=hw_internal_callback_key
-VERTEX_PROJECT_ID=your-gcp-project-id
-VERTEX_LOCATION=us-central1
+OPENAI_API_KEY=sk-your-openai-api-key-here
+OPENAI_MODEL=gpt-4o-mini
 ```
 
 ### Installation & Execution
