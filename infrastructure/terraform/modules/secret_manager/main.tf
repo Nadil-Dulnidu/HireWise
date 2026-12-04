@@ -1,9 +1,15 @@
+resource "random_password" "ai_callback" {
+  length  = 40
+  special = false
+}
+
 locals {
   secrets = {
     "clerk_secret_key"                 = var.clerk_secret_key,
     "clerk_webhook_signing_secret"     = var.clerk_webhook_signing_secret
     "resend_api_key"                   = var.resend_api_key
     "ai_service_api_key"               = var.ai_service_api_key
+    "ai_service_internal_key"          = random_password.ai_callback.result
     "google_calendar_credentials_json" = var.google_calendar_credentials_json
     "database_url"                     = var.database_url
   }
@@ -13,6 +19,7 @@ locals {
     "clerk_webhook_signing_secret",
     "resend_api_key",
     "ai_service_api_key",
+    "ai_service_internal_key",
     "google_calendar_credentials_json",
     "database_url",
   ])

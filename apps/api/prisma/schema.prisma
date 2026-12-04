@@ -1,0 +1,371 @@
+// Physical names and types match the final EF Core migration.
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model AiWorkflow {
+  id                 String           @id(map: "PK_AiWorkflows") @default(uuid()) @map("Id") @db.Uuid
+  applicationId      String           @map("ApplicationId") @db.Uuid
+  completedAt        DateTime?        @map("CompletedAt") @db.Timestamptz(6)
+  completedStepsJson Json?            @map("CompletedStepsJson") @db.JsonB
+  createdAt          DateTime         @map("CreatedAt") @db.Timestamptz(6)
+  currentStep        String           @map("CurrentStep")
+  deletedAt          DateTime?        @map("DeletedAt") @db.Timestamptz(6)
+  errorStateJson     Json?            @map("ErrorStateJson") @db.JsonB
+  finalResultJson    Json?            @map("FinalResultJson") @db.JsonB
+  isDeleted          Boolean          @map("IsDeleted")
+  objective          String           @map("Objective")
+  planJson           Json?            @map("PlanJson") @db.JsonB
+  startedAt          DateTime?        @map("StartedAt") @db.Timestamptz(6)
+  status             String           @map("Status")
+  updatedAt          DateTime         @updatedAt @map("UpdatedAt") @db.Timestamptz(6)
+  application        Application      @relation("FK_AiWorkflows_Applications_ApplicationId", fields: [applicationId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "FK_AiWorkflows_Applications_ApplicationId")
+  steps              AiWorkflowStep[] @relation("FK_AiWorkflowSteps_AiWorkflows_WorkflowId")
+
+  @@unique([applicationId], map: "IX_AiWorkflows_ApplicationId")
+  @@map("AiWorkflows")
+}
+
+model AiWorkflowStep {
+  id                   String     @id(map: "PK_AiWorkflowSteps") @default(uuid()) @map("Id") @db.Uuid
+  agentName            String     @map("AgentName")
+  approvalNotes        String?    @map("ApprovalNotes")
+  approvalStatus       String?    @map("ApprovalStatus")
+  approvedAt           DateTime?  @map("ApprovedAt") @db.Timestamptz(6)
+  approvedByUserId     String?    @map("ApprovedByUserId") @db.Uuid
+  completedAt          DateTime?  @map("CompletedAt") @db.Timestamptz(6)
+  createdAt            DateTime   @map("CreatedAt") @db.Timestamptz(6)
+  deletedAt            DateTime?  @map("DeletedAt") @db.Timestamptz(6)
+  inputJson            Json?      @map("InputJson") @db.JsonB
+  isDeleted            Boolean    @map("IsDeleted")
+  outputJson           Json?      @map("OutputJson") @db.JsonB
+  retryCount           Int        @map("RetryCount")
+  startedAt            DateTime?  @map("StartedAt") @db.Timestamptz(6)
+  status               String     @map("Status")
+  stepName             String     @map("StepName")
+  stepOrder            Int        @map("StepOrder")
+  updatedAt            DateTime   @updatedAt @map("UpdatedAt") @db.Timestamptz(6)
+  validationResultJson Json?      @map("ValidationResultJson") @db.JsonB
+  workflowId           String     @map("WorkflowId") @db.Uuid
+  approvedByUser       User?      @relation("FK_AiWorkflowSteps_Users_ApprovedByUserId", fields: [approvedByUserId], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "FK_AiWorkflowSteps_Users_ApprovedByUserId")
+  workflow             AiWorkflow @relation("FK_AiWorkflowSteps_AiWorkflows_WorkflowId", fields: [workflowId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "FK_AiWorkflowSteps_AiWorkflows_WorkflowId")
+
+  @@index([approvedByUserId], map: "IX_AiWorkflowSteps_ApprovedByUserId")
+  @@index([workflowId], map: "IX_AiWorkflowSteps_WorkflowId")
+  @@map("AiWorkflowSteps")
+}
+
+model Application {
+  id                String      @id(map: "PK_Applications") @default(uuid()) @map("Id") @db.Uuid
+  aiWorkflowId      String?     @map("AiWorkflowId") @db.Uuid
+  appliedAt         DateTime    @map("AppliedAt") @db.Timestamptz(6)
+  candidateId       String      @map("CandidateId") @db.Uuid
+  coverLetter       String?     @map("CoverLetter")
+  createdAt         DateTime    @map("CreatedAt") @db.Timestamptz(6)
+  deletedAt         DateTime?   @map("DeletedAt") @db.Timestamptz(6)
+  isDeleted         Boolean     @map("IsDeleted")
+  jobId             String      @map("JobId") @db.Uuid
+  resumeSnapshotUrl String?     @map("ResumeSnapshotUrl")
+  status            String      @map("Status")
+  updatedAt         DateTime    @updatedAt @map("UpdatedAt") @db.Timestamptz(6)
+  aiWorkflow        AiWorkflow? @relation("FK_AiWorkflows_Applications_ApplicationId")
+  candidate         User        @relation("FK_Applications_Users_CandidateId", fields: [candidateId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "FK_Applications_Users_CandidateId")
+  job               Job         @relation("FK_Applications_Jobs_JobId", fields: [jobId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "FK_Applications_Jobs_JobId")
+  interview         Interview?  @relation("FK_Interviews_Applications_ApplicationId")
+
+  @@unique([jobId, candidateId], map: "IX_Applications_JobId_CandidateId")
+  @@index([candidateId], map: "IX_Applications_CandidateId")
+  @@map("Applications")
+}
+
+model AuditLog {
+  id            String   @id(map: "PK_AuditLogs") @default(uuid()) @map("Id") @db.Uuid
+  action        String   @map("Action")
+  correlationId String?  @map("CorrelationId")
+  createdAt     DateTime @map("CreatedAt") @db.Timestamptz(6)
+  entityId      String   @map("EntityId") @db.Uuid
+  entityType    String   @map("EntityType")
+  ipAddress     String?  @map("IpAddress")
+  newValuesJson Json?    @map("NewValuesJson") @db.JsonB
+  oldValuesJson Json?    @map("OldValuesJson") @db.JsonB
+  role          String?  @map("Role")
+  userId        String?  @map("UserId") @db.Uuid
+
+  @@index([createdAt], map: "IX_AuditLogs_CreatedAt")
+  @@index([entityType], map: "IX_AuditLogs_EntityType")
+  @@index([userId], map: "IX_AuditLogs_UserId")
+  @@map("AuditLogs")
+}
+
+model AvailabilitySlot {
+  id           String                  @id(map: "PK_AvailabilitySlots") @default(uuid()) @map("Id") @db.Uuid
+  createdAt    DateTime                @map("CreatedAt") @db.Timestamptz(6)
+  dayOfWeek    Int                     @map("DayOfWeek")
+  deletedAt    DateTime?               @map("DeletedAt") @db.Timestamptz(6)
+  endTime      Unsupported("interval") @map("EndTime")
+  isDeleted    Boolean                 @map("IsDeleted")
+  isRecurring  Boolean                 @map("IsRecurring")
+  specificDate DateTime?               @map("SpecificDate") @db.Date
+  startTime    Unsupported("interval") @map("StartTime")
+  timezone     String                  @map("Timezone")
+  updatedAt    DateTime                @updatedAt @map("UpdatedAt") @db.Timestamptz(6)
+  userId       String                  @map("UserId") @db.Uuid
+  user         User                    @relation("FK_AvailabilitySlots_Users_UserId", fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "FK_AvailabilitySlots_Users_UserId")
+
+  @@index([userId], map: "IX_AvailabilitySlots_UserId")
+  @@map("AvailabilitySlots")
+}
+
+model Company {
+  id                  String       @id(map: "PK_Companies") @default(uuid()) @map("Id") @db.Uuid
+  clerkOrganizationId String       @default("") @map("ClerkOrganizationId")
+  createdAt           DateTime     @map("CreatedAt") @db.Timestamptz(6)
+  createdByUserId     String?      @map("CreatedByUserId") @db.Uuid
+  deletedAt           DateTime?    @map("DeletedAt") @db.Timestamptz(6)
+  description         String?      @map("Description")
+  industry            String?      @map("Industry")
+  isDeleted           Boolean      @map("IsDeleted")
+  location            String?      @map("Location")
+  logoUrl             String?      @map("LogoUrl")
+  name                String       @map("Name")
+  size                String?      @map("Size")
+  slug                String?      @map("Slug")
+  updatedAt           DateTime     @updatedAt @map("UpdatedAt") @db.Timestamptz(6)
+  website             String?      @map("Website")
+  createdByUser       User?        @relation("FK_Companies_Users_CreatedByUserId", fields: [createdByUserId], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "FK_Companies_Users_CreatedByUserId")
+  departments         Department[] @relation("FK_Departments_Companies_CompanyId")
+  jobs                Job[]        @relation("FK_Jobs_Companies_CompanyId")
+  employees           User[]       @relation("FK_Users_Companies_CompanyId")
+
+  @@unique([clerkOrganizationId], map: "IX_Companies_ClerkOrganizationId")
+  @@index([createdByUserId], map: "IX_Companies_CreatedByUserId")
+  @@index([name], map: "IX_Companies_Name")
+  @@index([slug], map: "IX_Companies_Slug")
+  @@map("Companies")
+}
+
+model Department {
+  id          String    @id(map: "PK_Departments") @default(uuid()) @map("Id") @db.Uuid
+  companyId   String    @map("CompanyId") @db.Uuid
+  createdAt   DateTime  @map("CreatedAt") @db.Timestamptz(6)
+  deletedAt   DateTime? @map("DeletedAt") @db.Timestamptz(6)
+  description String?   @map("Description")
+  isDeleted   Boolean   @map("IsDeleted")
+  name        String    @map("Name")
+  updatedAt   DateTime  @updatedAt @map("UpdatedAt") @db.Timestamptz(6)
+  company     Company   @relation("FK_Departments_Companies_CompanyId", fields: [companyId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "FK_Departments_Companies_CompanyId")
+  jobs        Job[]     @relation("FK_Jobs_Departments_DepartmentId")
+
+  @@index([companyId], map: "IX_Departments_CompanyId")
+  @@map("Departments")
+}
+
+model Interview {
+  id                    String              @id(map: "PK_Interviews") @default(uuid()) @map("Id") @db.Uuid
+  applicationId         String              @map("ApplicationId") @db.Uuid
+  candidateId           String              @map("CandidateId") @db.Uuid
+  createdAt             DateTime            @map("CreatedAt") @db.Timestamptz(6)
+  deletedAt             DateTime?           @map("DeletedAt") @db.Timestamptz(6)
+  googleCalendarEventId String?             @map("GoogleCalendarEventId")
+  interviewerId         String              @map("InterviewerId") @db.Uuid
+  isDeleted             Boolean             @map("IsDeleted")
+  jobId                 String              @map("JobId") @db.Uuid
+  meetingLink           String?             @map("MeetingLink")
+  notes                 String?             @map("Notes")
+  scheduledEndTime      DateTime            @map("ScheduledEndTime") @db.Timestamptz(6)
+  scheduledStartTime    DateTime            @map("ScheduledStartTime") @db.Timestamptz(6)
+  status                String              @map("Status")
+  updatedAt             DateTime            @updatedAt @map("UpdatedAt") @db.Timestamptz(6)
+  application           Application         @relation("FK_Interviews_Applications_ApplicationId", fields: [applicationId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "FK_Interviews_Applications_ApplicationId")
+  candidate             User                @relation("FK_Interviews_Users_CandidateId", fields: [candidateId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "FK_Interviews_Users_CandidateId")
+  interviewer           User                @relation("FK_Interviews_Users_InterviewerId", fields: [interviewerId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "FK_Interviews_Users_InterviewerId")
+  job                   Job                 @relation("FK_Interviews_Jobs_JobId", fields: [jobId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "FK_Interviews_Jobs_JobId")
+  feedback              InterviewFeedback?  @relation("FK_InterviewFeedbacks_Interviews_InterviewId")
+  questions             InterviewQuestion[] @relation("FK_InterviewQuestions_Interviews_InterviewId")
+
+  @@unique([applicationId], map: "IX_Interviews_ApplicationId")
+  @@index([candidateId], map: "IX_Interviews_CandidateId")
+  @@index([interviewerId], map: "IX_Interviews_InterviewerId")
+  @@index([jobId], map: "IX_Interviews_JobId")
+  @@map("Interviews")
+}
+
+model InterviewFeedback {
+  id                    String    @id(map: "PK_InterviewFeedbacks") @default(uuid()) @map("Id") @db.Uuid
+  communicationRating   Int       @map("CommunicationRating")
+  createdAt             DateTime  @map("CreatedAt") @db.Timestamptz(6)
+  culturalFitRating     Int       @map("CulturalFitRating")
+  deletedAt             DateTime? @map("DeletedAt") @db.Timestamptz(6)
+  interviewId           String    @map("InterviewId") @db.Uuid
+  interviewerId         String    @map("InterviewerId") @db.Uuid
+  isDeleted             Boolean   @map("IsDeleted")
+  notes                 String?   @map("Notes")
+  overallRating         Decimal   @map("OverallRating") @db.Decimal
+  problemSolvingRating  Int       @map("ProblemSolvingRating")
+  recommendation        String    @map("Recommendation")
+  strengths             String?   @map("Strengths")
+  submittedAt           DateTime  @map("SubmittedAt") @db.Timestamptz(6)
+  technicalSkillsRating Int       @map("TechnicalSkillsRating")
+  updatedAt             DateTime  @updatedAt @map("UpdatedAt") @db.Timestamptz(6)
+  weaknesses            String?   @map("Weaknesses")
+  interview             Interview @relation("FK_InterviewFeedbacks_Interviews_InterviewId", fields: [interviewId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "FK_InterviewFeedbacks_Interviews_InterviewId")
+  interviewer           User      @relation("FK_InterviewFeedbacks_Users_InterviewerId", fields: [interviewerId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "FK_InterviewFeedbacks_Users_InterviewerId")
+
+  @@unique([interviewId], map: "IX_InterviewFeedbacks_InterviewId")
+  @@index([interviewerId], map: "IX_InterviewFeedbacks_InterviewerId")
+  @@map("InterviewFeedbacks")
+}
+
+model InterviewQuestion {
+  id              String    @id(map: "PK_InterviewQuestions") @default(uuid()) @map("Id") @db.Uuid
+  applicationId   String?   @map("ApplicationId") @db.Uuid
+  category        String    @map("Category")
+  createdAt       DateTime  @map("CreatedAt") @db.Timestamptz(6)
+  deletedAt       DateTime? @map("DeletedAt") @db.Timestamptz(6)
+  difficultyLevel String    @map("DifficultyLevel")
+  expectedAnswer  String?   @map("ExpectedAnswer")
+  interviewId     String    @map("InterviewId") @db.Uuid
+  isDeleted       Boolean   @map("IsDeleted")
+  orderIndex      Int       @map("OrderIndex")
+  question        String    @map("Question")
+  updatedAt       DateTime  @updatedAt @map("UpdatedAt") @db.Timestamptz(6)
+  interview       Interview @relation("FK_InterviewQuestions_Interviews_InterviewId", fields: [interviewId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "FK_InterviewQuestions_Interviews_InterviewId")
+
+  @@index([interviewId], map: "IX_InterviewQuestions_InterviewId")
+  @@map("InterviewQuestions")
+}
+
+model Job {
+  id                  String        @id(map: "PK_Jobs") @default(uuid()) @map("Id") @db.Uuid
+  applicationDeadline DateTime?     @map("ApplicationDeadline") @db.Timestamptz(6)
+  companyId           String        @map("CompanyId") @db.Uuid
+  createdAt           DateTime      @map("CreatedAt") @db.Timestamptz(6)
+  createdByUserId     String        @map("CreatedByUserId") @db.Uuid
+  deletedAt           DateTime?     @map("DeletedAt") @db.Timestamptz(6)
+  departmentId        String?       @map("DepartmentId") @db.Uuid
+  description         String        @map("Description")
+  employmentType      String        @map("EmploymentType")
+  experienceLevel     String        @map("ExperienceLevel")
+  isDeleted           Boolean       @map("IsDeleted")
+  location            String        @map("Location")
+  requirements        String        @map("Requirements")
+  salaryCurrency      String        @map("SalaryCurrency")
+  salaryMax           Decimal?      @map("SalaryMax") @db.Decimal
+  salaryMin           Decimal?      @map("SalaryMin") @db.Decimal
+  status              String        @map("Status")
+  title               String        @map("Title")
+  updatedAt           DateTime      @updatedAt @map("UpdatedAt") @db.Timestamptz(6)
+  applications        Application[] @relation("FK_Applications_Jobs_JobId")
+  interviewsByJob     Interview[]   @relation("FK_Interviews_Jobs_JobId")
+  company             Company       @relation("FK_Jobs_Companies_CompanyId", fields: [companyId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "FK_Jobs_Companies_CompanyId")
+  createdByUser       User          @relation("FK_Jobs_Users_CreatedByUserId", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "FK_Jobs_Users_CreatedByUserId")
+  department          Department?   @relation("FK_Jobs_Departments_DepartmentId", fields: [departmentId], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "FK_Jobs_Departments_DepartmentId")
+
+  @@index([companyId], map: "IX_Jobs_CompanyId")
+  @@index([createdByUserId], map: "IX_Jobs_CreatedByUserId")
+  @@index([departmentId], map: "IX_Jobs_DepartmentId")
+  @@map("Jobs")
+}
+
+model Notification {
+  id            String    @id(map: "PK_Notifications") @default(uuid()) @map("Id") @db.Uuid
+  createdAt     DateTime  @map("CreatedAt") @db.Timestamptz(6)
+  deletedAt     DateTime? @map("DeletedAt") @db.Timestamptz(6)
+  isDeleted     Boolean   @map("IsDeleted")
+  isRead        Boolean   @map("IsRead")
+  message       String    @map("Message")
+  readAt        DateTime? @map("ReadAt") @db.Timestamptz(6)
+  referenceId   String?   @map("ReferenceId") @db.Uuid
+  referenceType String?   @map("ReferenceType")
+  title         String    @map("Title")
+  type          String    @map("Type")
+  updatedAt     DateTime  @updatedAt @map("UpdatedAt") @db.Timestamptz(6)
+  userId        String    @map("UserId") @db.Uuid
+  user          User      @relation("FK_Notifications_Users_UserId", fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "FK_Notifications_Users_UserId")
+
+  @@index([userId], map: "IX_Notifications_UserId")
+  @@map("Notifications")
+}
+
+model PlatformSetting {
+  id          String    @id(map: "PK_PlatformSettings") @default(uuid()) @map("Id") @db.Uuid
+  category    String    @map("Category")
+  createdAt   DateTime  @map("CreatedAt") @db.Timestamptz(6)
+  deletedAt   DateTime? @map("DeletedAt") @db.Timestamptz(6)
+  description String    @map("Description")
+  isDeleted   Boolean   @map("IsDeleted")
+  key         String    @map("Key")
+  updatedAt   DateTime  @updatedAt @map("UpdatedAt") @db.Timestamptz(6)
+  value       String    @map("Value")
+
+  @@unique([key], map: "IX_PlatformSettings_Key")
+  @@map("PlatformSettings")
+}
+
+model Resume {
+  id          String    @id(map: "PK_Resumes") @default(uuid()) @map("Id") @db.Uuid
+  candidateId String    @map("CandidateId") @db.Uuid
+  createdAt   DateTime  @map("CreatedAt") @db.Timestamptz(6)
+  deletedAt   DateTime? @map("DeletedAt") @db.Timestamptz(6)
+  fileName    String    @map("FileName")
+  fileSize    BigInt    @map("FileSize")
+  fileType    String    @map("FileType")
+  fileUrl     String    @map("FileUrl")
+  isActive    Boolean   @map("IsActive")
+  isDeleted   Boolean   @map("IsDeleted")
+  updatedAt   DateTime  @updatedAt @map("UpdatedAt") @db.Timestamptz(6)
+  uploadedAt  DateTime  @map("UploadedAt") @db.Timestamptz(6)
+  candidate   User      @relation("FK_Resumes_Users_CandidateId", fields: [candidateId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "FK_Resumes_Users_CandidateId")
+
+  @@index([candidateId], map: "IX_Resumes_CandidateId")
+  @@map("Resumes")
+}
+
+model User {
+  id                              String              @id(map: "PK_Users") @default(uuid()) @map("Id") @db.Uuid
+  clerkUserId                     String              @map("ClerkUserId")
+  companyId                       String?             @map("CompanyId") @db.Uuid
+  createdAt                       DateTime            @map("CreatedAt") @db.Timestamptz(6)
+  deletedAt                       DateTime?           @map("DeletedAt") @db.Timestamptz(6)
+  email                           String              @map("Email")
+  firstName                       String              @map("FirstName")
+  isDeleted                       Boolean             @map("IsDeleted")
+  lastName                        String              @map("LastName")
+  phone                           String?             @map("Phone")
+  profileImageUrl                 String?             @map("ProfileImageUrl")
+  role                            String              @map("Role")
+  status                          String              @map("Status")
+  updatedAt                       DateTime            @updatedAt @map("UpdatedAt") @db.Timestamptz(6)
+  aiWorkflowStepsByApprovedByUser AiWorkflowStep[]    @relation("FK_AiWorkflowSteps_Users_ApprovedByUserId")
+  applications                    Application[]       @relation("FK_Applications_Users_CandidateId")
+  availabilitySlots               AvailabilitySlot[]  @relation("FK_AvailabilitySlots_Users_UserId")
+  companiesByCreatedByUser        Company[]           @relation("FK_Companies_Users_CreatedByUserId")
+  interviewsByCandidate           Interview[]         @relation("FK_Interviews_Users_CandidateId")
+  assignedInterviews              Interview[]         @relation("FK_Interviews_Users_InterviewerId")
+  submittedFeedbacks              InterviewFeedback[] @relation("FK_InterviewFeedbacks_Users_InterviewerId")
+  jobsByCreatedByUser             Job[]               @relation("FK_Jobs_Users_CreatedByUserId")
+  notifications                   Notification[]      @relation("FK_Notifications_Users_UserId")
+  resumes                         Resume[]            @relation("FK_Resumes_Users_CandidateId")
+  company                         Company?            @relation("FK_Users_Companies_CompanyId", fields: [companyId], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "FK_Users_Companies_CompanyId")
+
+  @@unique([clerkUserId], map: "IX_Users_ClerkUserId")
+  @@unique([email], map: "IX_Users_Email")
+  @@index([companyId], map: "IX_Users_CompanyId")
+  @@map("Users")
+}
+
+// Retained for side-by-side verification and rollback to the EF revision.
+model EfMigrationHistory {
+  migrationId    String @id(map: "PK___EFMigrationsHistory") @map("MigrationId") @db.VarChar(150)
+  productVersion String @map("ProductVersion") @db.VarChar(32)
+
+  @@map("__EFMigrationsHistory")
+  @@ignore
+}

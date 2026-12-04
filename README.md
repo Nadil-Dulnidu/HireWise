@@ -18,7 +18,7 @@ graph TB
     end
 
     subgraph CoreBackend["Backend Core"]
-        API["ASP.NET Core 8 Web API<br/>EF Core 8 / AutoMapper / SignalR"]
+        API["Node.js 24 + Express 5 API<br/>TypeScript / Prisma / SignalR"]
         AIService["AI Service (FastAPI + LangGraph)<br/>6 Specialized Agents & Human Approval Gates"]
     end
 
@@ -33,8 +33,8 @@ graph TB
     Web -->|WebSocket| API
     Mobile -->|WebSocket| API
     API -->|HTTP + X-Api-Key| AIService
-    API -->|EF Core| PG
-    API -->|Cache| Redis
+    API -->|Prisma| PG
+    API -->|Notification fan-out and rate limits| Redis
     API -->|Uploads| GCS
     AIService -->|Direct State Sync| PG
     AIService -->|Gemini 2.5| Vertex["Vertex AI (Gemini)"]
@@ -42,7 +42,7 @@ graph TB
 
 | Component | Path | Technology | Primary Audience | Description |
 | :--- | :--- | :--- | :--- | :--- |
-| **Backend API** | `apps/api` | ASP.NET Core 8 (.NET 8), EF Core, PostgreSQL, SignalR | All clients & services | Core REST API, business logic, multi-tenant persistence, real-time notification hubs. |
+| **Backend API** | `apps/api` | Node.js 24, Express 5, TypeScript, Prisma, PostgreSQL, SignalR | All clients & services | REST, recruitment workflows, tenant-scoped persistence, and real-time notifications. |
 | **Web Portal** | `apps/web` | React 18, Vite, TypeScript, TailwindCSS, shadcn/ui, TanStack Query | Recruiters, Interviewers, Admins | Management dashboard for posting jobs, reviewing evaluations, scheduling rounds, and administrative control. |
 | **Mobile App** | `apps/mobile` | Flutter 3, Dart, Riverpod, GoRouter, Dio, SignalR | **Candidates Only** | Dedicated mobile application for candidates to discover jobs, submit applications, manage resumes, track status, and view interview details. |
 | **AI Service** | `apps/ai-service` | Python 3.11, FastAPI, LangGraph, Google Vertex AI (Gemini) | Backend API | Intelligent resume parsing, semantic scoring, question generation, and candidate evaluation agents. |
@@ -77,16 +77,19 @@ Comprehensive documentation has been prepared under the [`docs/`](docs/) directo
 
 ### 1. Start the Backend Infrastructure with Docker Compose
 ```bash
-docker compose up -d
+docker compose up -d --build
 ```
-Starts PostgreSQL 16 (`5432`), Redis 7 (`6379`), ASP.NET Core API (`5101`), FastAPI AI Service (`8000`), and Web Client (`3000`).
+Starts PostgreSQL 16 (`5432`), Redis 7 (`6379`), the Express API (`5101`), the FastAPI service (`8000`), and the web client (`3000`). The API starts after Prisma prepares the database.
 
 ### 2. Run Services Individually (Bare Metal)
 
 #### Backend API (`apps/api`)
 ```bash
-cd apps/api/HireWise.Api
-dotnet run
+docker compose up -d postgres redis
+cd apps/api
+npm ci
+npm run db:baseline
+npm run dev
 ```
 API runs on `http://localhost:5101` (Swagger UI at `/swagger`).
 

@@ -21,7 +21,7 @@ HireWise enforces rigorous quality gates across all four applications in the mon
 
 | Layer | Component | Test Framework | Scope & Focus |
 |---|---|---|---|
-| **Backend API** | `apps/api` | xUnit, Moq, FluentAssertions | Controllers, Services, EF Core mapping, Query Filters, JWT verification |
+| **Backend API** | `apps/api` | Node.js test runner, PostgreSQL, Redis | Express route contracts, JWT verification, tenancy, transactions, Prisma baselining, and SignalR |
 | **AI Service** | `apps/ai-service` | pytest, pytest-asyncio, httpx | LangGraph state transitions, Agent prompt schemas, validation rules, golden datasets |
 | **Web Portal** | `apps/web` | Vitest, React Testing Library, Playwright | Component rendering, TanStack query caching, Clerk auth routing, Recruiter flows |
 | **Mobile App** | `apps/mobile` | `flutter_test`, mocktail | Riverpod providers, Dio interceptors, GoRouter redirection, Candidate UI widgets |
@@ -30,27 +30,19 @@ HireWise enforces rigorous quality gates across all four applications in the mon
 
 ## 2. Backend Testing (`apps/api`)
 
-### 2.1 Scope & Test Structure
-The `HireWise.Api.Tests` test project (`apps/api/HireWise.Api.Tests`) covers:
-- **Request Validators**: FluentValidation rules for jobs, applications, interviews, availability, departments, and companies.
-- **Entity Mappings**: AutoMapper profile transformation and calculation verification for users, jobs, departments, and companies.
-- **Service Layer**: Business logic, soft-deletion, and conflict handling (e.g., `DepartmentService`, `PlatformSettingsService`) using EF Core In-Memory database.
+### 2.1 Scope
+
+The Express suite compares the route inventory with the exported ASP.NET OpenAPI document. Integration tests cover Clerk token validation, tenant scope, availability intervals, uploads, AI callbacks, interview feedback, and notifications through two Express instances. CI uses the captured ASP.NET contract, starts FastAPI, and runs the Flutter SignalR compatibility test.
 
 ### 2.2 Running Backend Tests
 ```bash
-# From repository root:
-make api-test
-
-# Or from apps/api:
 cd apps/api
-dotnet test HireWise.sln -c Release --logger "console;verbosity=normal"
+npm ci
+npm run build
+npm test
 ```
 
-To run with code coverage:
-```bash
-cd apps/api
-dotnet test HireWise.sln /p:CollectCoverage=true /p:CoverletOutputFormat=cobertura
-```
+Set `TEST_DATABASE_URL` and `TEST_REDIS_URL` to isolated test services. Run `npm run db:deploy` with `DATABASE_URL` pointing to the test database before running the tests. See the [API README](../apps/api/README.md) for the optional ASP.NET, FastAPI, and Flutter test inputs.
 
 ---
 

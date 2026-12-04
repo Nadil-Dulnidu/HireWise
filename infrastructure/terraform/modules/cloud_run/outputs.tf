@@ -1,5 +1,5 @@
 output "api_uri" {
-  description = "ASP.NET Core Web API Cloud Run URI"
+  description = "HireWise API Cloud Run URI"
   value       = google_cloud_run_v2_service.api.uri
 }
 

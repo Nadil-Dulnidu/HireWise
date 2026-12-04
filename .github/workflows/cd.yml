@@ -4,10 +4,24 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      api_action:
+        description: Prepare a zero-traffic API candidate or promote a tested candidate revision
+        type: choice
+        options: [stage, promote]
+        default: stage
+      api_revision:
+        description: Exact candidate revision printed by the stage run when promoting
+        type: string
+        required: false
 
 permissions:
   contents: read
   id-token: write
+
+concurrency:
+  group: hirewise-production-deployment
+  cancel-in-progress: false
 
 env:
   PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
@@ -16,12 +30,14 @@ env:
   REPOSITORY: hirewise-prod-repo
   WORKLOAD_IDENTITY_PROVIDER: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
   SERVICE_ACCOUNT: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+  API_SERVICE: hirewise-prod-api
+  API_JOB: hirewise-prod-api-migrate
 
 jobs:
   deploy:
     name: Build & Deploy to Google Cloud Run
     runs-on: ubuntu-latest
-    if: github.repository == 'Nadil-Dulnidu/HireWise'
+    if: github.repository == 'Nadil-Dulnidu/HireWise' && (github.event_name == 'push' || inputs.api_action == 'stage')
 
     steps:
       - name: Checkout code
@@ -35,6 +51,8 @@ jobs:
           workload_identity_provider: ${{ env.WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ env.SERVICE_ACCOUNT }}
 
+      - uses: google-github-actions/setup-gcloud@v2
+
       # Authenticate Docker with Google Artifact Registry
       - name: Configure Docker for Artifact Registry
         run: |
@@ -44,23 +62,27 @@ jobs:
       - name: Set Image Names
         run: |
           echo "API_IMAGE=${{ env.REGISTRY }}/${{ env.PROJECT_ID }}/${{ env.REPOSITORY }}/hirewise-api:${{ github.sha }}" >> $GITHUB_ENV
+          echo "MIGRATION_IMAGE=${{ env.REGISTRY }}/${{ env.PROJECT_ID }}/${{ env.REPOSITORY }}/hirewise-api-migrate:${{ github.sha }}" >> $GITHUB_ENV
           echo "AI_IMAGE=${{ env.REGISTRY }}/${{ env.PROJECT_ID }}/${{ env.REPOSITORY }}/hirewise-ai-service:${{ github.sha }}" >> $GITHUB_ENV
           echo "WEB_IMAGE=${{ env.REGISTRY }}/${{ env.PROJECT_ID }}/${{ env.REPOSITORY }}/hirewise-web:${{ github.sha }}" >> $GITHUB_ENV
 
-      # 1. Build and Push Backend API
-      - name: Build & Push API Image
+      - name: Build and push Express API and Prisma job images
         run: |
           docker build -t ${{ env.API_IMAGE }} -f docker/Dockerfile.api .
           docker push ${{ env.API_IMAGE }}
+          docker build --target migration -t "$MIGRATION_IMAGE" -f docker/Dockerfile.api .
+          docker push "$MIGRATION_IMAGE"
 
       # 2. Build and Push AI Service
       - name: Build & Push AI Service Image
+        if: github.event_name == 'push'
         run: |
           docker build -t ${{ env.AI_IMAGE }} -f docker/Dockerfile.ai-service .
           docker push ${{ env.AI_IMAGE }}
 
       # 3. Build and Push Web Client
       - name: Build & Push Web Image
+        if: github.event_name == 'push'
         run: |
           docker build \
             --build-arg VITE_API_BASE_URL="${{ secrets.VITE_API_BASE_URL || 'https://hirewise-prod-api-pofxtzi7yq-uc.a.run.app' }}" \
@@ -68,15 +90,22 @@ jobs:
             -t ${{ env.WEB_IMAGE }} -f docker/Dockerfile.web .
           docker push ${{ env.WEB_IMAGE }}
 
-      # Deploy Services to Cloud Run
-      - name: Deploy API Service to Cloud Run
-        uses: google-github-actions/deploy-cloudrun@v2
-        with:
-          service: hirewise-prod-api
-          image: ${{ env.API_IMAGE }}
-          region: ${{ env.REGION }}
+      - name: Run the Prisma job and deploy a zero-traffic Express candidate
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          flags=(--region="$REGION" --project="$PROJECT_ID" --quiet)
+          gcloud run jobs update "$API_JOB" "${flags[@]}" --image="$MIGRATION_IMAGE"
+          gcloud run jobs execute "$API_JOB" "${flags[@]}" --wait
+          gcloud run deploy "$API_SERVICE" "${flags[@]}" --image="$API_IMAGE" --no-traffic --tag=express-candidate
+          description=$(gcloud run services describe "$API_SERVICE" "${flags[@]}" --format=json)
+          url=$(jq -er '.status.traffic[] | select(.tag=="express-candidate") | .url' <<< "$description")
+          revision=$(jq -er '.status.traffic[] | select(.tag=="express-candidate") | .revisionName' <<< "$description")
+          curl -fsS --retry 4 "$url/api/health" | jq -e '.database == "Connected"'
+          curl -fsS "$url/api/jobs?pageSize=1" | jq -e '.success == true'
+          echo "Express candidate $revision is available at $url" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Deploy AI Service to Cloud Run
+        if: github.event_name == 'push'
         uses: google-github-actions/deploy-cloudrun@v2
         with:
           service: hirewise-prod-ai-service
@@ -84,8 +113,36 @@ jobs:
           region: ${{ env.REGION }}
 
       - name: Deploy Web Client to Cloud Run
+        if: github.event_name == 'push'
         uses: google-github-actions/deploy-cloudrun@v2
         with:
           service: hirewise-prod-web
           image: ${{ env.WEB_IMAGE }}
           region: ${{ env.REGION }}
+
+  promote-api:
+    name: Promote a tested Express revision
+    runs-on: ubuntu-latest
+    if: github.repository == 'Nadil-Dulnidu/HireWise' && github.event_name == 'workflow_dispatch' && inputs.api_action == 'promote'
+    steps:
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ env.WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ env.SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Send API traffic to the tested candidate
+        env:
+          API_REVISION: ${{ inputs.api_revision }}
+        run: |
+          flags=(--region="$REGION" --project="$PROJECT_ID" --quiet)
+          description=$(gcloud run services describe "$API_SERVICE" "${flags[@]}" --format=json)
+          revision=$(jq -er '.status.traffic[] | select(.tag=="express-candidate") | .revisionName' <<< "$description")
+          if [ "$revision" != "$API_REVISION" ]; then
+            echo "Input must match the current tested candidate revision $revision"
+            exit 1
+          fi
+          previous=$(jq -er '.status.traffic[] | select(.percent==100) | .revisionName' <<< "$description")
+          url=$(jq -er '.status.traffic[] | select(.tag=="express-candidate") | .url' <<< "$description")
+          curl -fsS "$url/api/health" | jq -e '.database == "Connected"'
+          gcloud run services update-traffic "$API_SERVICE" "${flags[@]}" --to-revisions="$revision=100"
+          echo "Production API revision is $revision. Previous revision for rollback is $previous." >> "$GITHUB_STEP_SUMMARY"

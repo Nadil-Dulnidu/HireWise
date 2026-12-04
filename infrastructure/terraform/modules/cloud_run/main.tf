@@ -1,3 +1,13 @@
+data "google_project" "current" {
+  project_id = var.project_id
+}
+
+locals {
+  prefix         = "${lower(var.project_name)}-${lower(var.environment)}"
+  stable_api_url = "https://${local.prefix}-api-${data.google_project.current.number}.${var.region}.run.app"
+  stable_web_url = "https://${local.prefix}-web-${data.google_project.current.number}.${var.region}.run.app"
+}
+
 # 1. FastAPI + LangGraph AI Service
 resource "google_cloud_run_v2_service" "ai_service" {
   name                = "${lower(var.project_name)}-${lower(var.environment)}-ai-service"
@@ -89,11 +99,24 @@ resource "google_cloud_run_v2_service" "ai_service" {
           }
         }
       }
+      env {
+        name  = "DOTNET_API_BASE_URL"
+        value = local.stable_api_url
+      }
+      env {
+        name = "DOTNET_API_INTERNAL_KEY"
+        value_source {
+          secret_key_ref {
+            secret  = var.secret_names["ai_service_internal_key"]
+            version = "latest"
+          }
+        }
+      }
     }
   }
 }
 
-# 2. ASP.NET Core 8 Web API Service
+# 2. Express API service
 resource "google_cloud_run_v2_service" "api" {
   name                = "${lower(var.project_name)}-${lower(var.environment)}-api"
   location            = var.region
@@ -104,6 +127,7 @@ resource "google_cloud_run_v2_service" "api" {
   lifecycle {
     ignore_changes = [
       template[0].containers[0].image,
+      traffic,
       client,
       client_version,
     ]
@@ -111,6 +135,7 @@ resource "google_cloud_run_v2_service" "api" {
 
   template {
     service_account = var.backend_sa_email
+    timeout         = "300s"
 
     scaling {
       min_instance_count = var.api_min_instances
@@ -137,8 +162,20 @@ resource "google_cloud_run_v2_service" "api" {
       }
 
       env {
-        name  = "ASPNETCORE_ENVIRONMENT"
-        value = var.environment == "prod" ? "Production" : "Development"
+        name  = "NODE_ENV"
+        value = "production"
+      }
+      env {
+        name  = "REDIS_URL"
+        value = var.redis_url
+      }
+      env {
+        name  = "CORS_ALLOWED_ORIGINS"
+        value = join(",", concat([local.stable_web_url], var.api_cors_origins))
+      }
+      env {
+        name  = "TRUST_PROXY_HOPS"
+        value = "1"
       }
       env {
         name  = "AiService__BaseUrl"
@@ -167,10 +204,28 @@ resource "google_cloud_run_v2_service" "api" {
 
       # Secrets from Secret Manager
       env {
-        name = "ConnectionStrings__DefaultConnection"
+        name = "DATABASE_URL"
         value_source {
           secret_key_ref {
             secret  = var.secret_names["database_url"]
+            version = "latest"
+          }
+        }
+      }
+      env {
+        name = "CLERK_SECRET_KEY"
+        value_source {
+          secret_key_ref {
+            secret  = var.secret_names["clerk_secret_key"]
+            version = "latest"
+          }
+        }
+      }
+      env {
+        name = "AI_SERVICE_INTERNAL_KEY"
+        value_source {
+          secret_key_ref {
+            secret  = var.secret_names["ai_service_internal_key"]
             version = "latest"
           }
         }
@@ -208,6 +263,46 @@ resource "google_cloud_run_v2_service" "api" {
           secret_key_ref {
             secret  = var.secret_names["google_calendar_credentials_json"]
             version = "latest"
+          }
+        }
+      }
+    }
+  }
+}
+
+resource "google_cloud_run_v2_job" "api_migrate" {
+  name                = "${local.prefix}-api-migrate"
+  location            = var.region
+  project             = var.project_id
+  deletion_protection = false
+
+  lifecycle {
+    ignore_changes = [template[0].template[0].containers[0].image, client, client_version]
+  }
+
+  template {
+    task_count  = 1
+    parallelism = 1
+
+    template {
+      service_account = var.backend_sa_email
+      max_retries     = 0
+      timeout         = "600s"
+
+      vpc_access {
+        connector = var.vpc_connector_id
+        egress    = "PRIVATE_RANGES_ONLY"
+      }
+
+      containers {
+        image = var.api_migration_image
+        env {
+          name = "DATABASE_URL"
+          value_source {
+            secret_key_ref {
+              secret  = var.secret_names["database_url"]
+              version = "latest"
+            }
           }
         }
       }

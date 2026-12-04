@@ -22,6 +22,10 @@ export default defineConfig({
         target: "http://localhost:5101",
         ws: true,
       },
+      "/uploads": {
+        target: "http://localhost:5101",
+        changeOrigin: true,
+      },
     },
   },
 });

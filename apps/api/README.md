@@ -1,75 +1,36 @@
-# HireWise Backend API (`apps/api`)
+# HireWise API
 
-> **ASP.NET Core 8 Web API** — Core business logic, multi-tenant persistence, and real-time notification hub for the HireWise recruitment automation platform.
+The business API runs on Node.js 24, Express 5, TypeScript, and Prisma 7. React, Flutter, and FastAPI use the existing `/api` routes. The Node service also hosts the SignalR JSON hub at `/hubs/notifications`. Redis shares the hub's HTTP transport state and events across instances.
 
----
+## Run locally
 
-## 🏛️ Architecture Overview
+From the repository root, copy `.env.example` to `.env` and set the Clerk values for the development instance. With Docker Compose, the `api-migrate` service prepares the database before the API starts.
 
-The API is structured as an ASP.NET Core 8 Web API within `apps/api/HireWise.Api`:
-
-- **Controllers (`Controllers/`)**: 16 RESTful controllers providing endpoints for users, jobs, applications, resumes, interviews, AI workflows, notifications, and administrative controls.
-- **Data & EF Core (`Data/`)**: `ApplicationDbContext` with PostgreSQL 16, automatic soft-delete query filtering, and automated JSONB audit logging.
-- **Middleware Pipeline (`Middleware/`)**:
-  - `UserContextMiddleware`: Resolves Clerk user IDs and organization scopes.
-  - `GlobalExceptionMiddleware`: Translates uncaught exceptions into RFC 7807 responses.
-  - `AuditLogMiddleware`: Records mutating request telemetry.
-- **Real-Time Hub (`Hubs/NotificationHub.cs`)**: SignalR WebSocket hub for pushing live updates to Web and Mobile clients.
-
----
-
-## 🚀 Getting Started
-
-### Prerequisites
-- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
-- Running PostgreSQL 16 (or local Docker Compose)
-- Running Redis 7 (optional for local dev, required for production)
-
-### Configuration
-Update `appsettings.Development.json` or configure environment variables:
-
-```json
-{
-  "ConnectionStrings": {
-    "DefaultConnection": "Host=localhost;Port=5432;Database=hirewise_db;Username=hirewise_user;Password=hirewise_secure_password_dev"
-  },
-  "Clerk": {
-    "SecretKey": "sk_test_your_clerk_secret_key",
-    "JwksUrl": "https://helping-anemone-4730.clerk.accounts.dev/.well-known/jwks.json"
-  },
-  "AiService": {
-    "BaseUrl": "http://localhost:8000",
-    "ApiKey": "hw_ai_service_secret_key"
-  },
-  "Storage": {
-    "Provider": "LocalStorage"
-  }
-}
+```sh
+docker compose up -d --build
 ```
 
-### Running Locally
-```bash
-cd apps/api/HireWise.Api
-dotnet restore
-dotnet run
-```
-API runs on `http://localhost:5101`.  
-Explore interactive documentation at `http://localhost:5101/swagger`.
+For development without an API container, start PostgreSQL and Redis with `docker compose up -d postgres redis`, then run the following commands from `apps/api`.
 
----
-
-## 🧪 Testing
-
-Run xUnit test suites:
-```bash
-cd apps/api
-dotnet test --logger "console;verbosity=normal"
+```sh
+npm ci
+npm run db:baseline
+npm run dev
 ```
 
----
+The API listens at `http://localhost:5101`. Use `/api/health` to check PostgreSQL connectivity and `/swagger` to browse the exported v1 contract in development. Set `UPLOADS_DIR` to the local upload directory when moving an existing installation. Compose mounts the existing `api_uploads` volume at `/app/uploads`.
 
-## 📚 Related Documentation
-- [API Reference Guide](../../docs/api.md)
-- [Database & ERD Documentation](../../docs/database.md)
-- [Security & Tenant Isolation](../../docs/security.md)
-- [Candidate Mobile Implementation Plan](../../docs/mobile/implementation_plan.md)
+## Database ownership
+
+Use `npm run db:baseline` once for a database managed by EF Core. The command checks the final EF migration and compares the live schema to Prisma before recording the baseline. It applies the baseline SQL on an empty database. Availability times use PostgreSQL `interval` and are written through parameterized Prisma SQL. FastAPI continues to use the existing physical names and data types.
+
+Run `npm run db:deploy` to apply subsequent reviewed migrations, using `DATABASE_DIRECT_URL` if the runtime connection is pooled. Keep the API schema compatible with ASP.NET during the rollback window. See the [deployment guide](../../docs/deployment.md) for the production procedure.
+
+## Verification
+
+```sh
+npm run build
+npm test
+```
+
+Set `TEST_DATABASE_URL` and `TEST_REDIS_URL` to isolated services to run the full integration suite. `LEGACY_API_URL` enables HTTP comparison against a running ASP.NET instance. `TEST_AI_PYTHON` enables the FastAPI workflow test using deterministic model responses. `TEST_FLUTTER_CMD` enables the Flutter SignalR test after `flutter pub get` in `apps/mobile`. GitHub Actions supplies all four integrations.

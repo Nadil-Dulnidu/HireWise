@@ -9,27 +9,70 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # 1. .NET 8 Backend API
+  # 1. Express API and ASP.NET compatibility baseline
   backend-ci:
-    name: Build & Validate Backend API
+    name: Test Express API against the ASP.NET contract
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: hirewise
+          POSTGRES_PASSWORD: hirewise_test
+          POSTGRES_DB: hirewise_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U hirewise -d hirewise_test"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://hirewise:hirewise_test@localhost:5432/hirewise_test
+      TEST_REDIS_URL: redis://localhost:6379
     defaults:
       run:
-        working-directory: apps/api/HireWise.Api
+        working-directory: apps/api
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Setup .NET 8 SDK
-        uses: actions/setup-dotnet@v4
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
         with:
-          dotnet-version: '8.0.x'
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/api/package-lock.json
 
-      - name: Restore dependencies
-        run: dotnet restore HireWise.Api.csproj
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
 
-      - name: Build project
-        run: dotnet build HireWise.Api.csproj --no-restore -c Release
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install FastAPI and Flutter contract test dependencies
+        run: |
+          python -m pip install ../ai-service
+          (cd ../mobile && flutter pub get)
+
+      - name: Build Express and migrate clean PostgreSQL
+        run: |
+          npm ci
+          npm run build
+          DATABASE_URL="$TEST_DATABASE_URL" npm run db:deploy
+          DATABASE_URL="$TEST_DATABASE_URL" npm exec -- prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
+
+      - name: Run API, PostgreSQL, and cross-instance SignalR tests
+        env:
+          TEST_AI_PYTHON: python
+          TEST_FLUTTER_CMD: flutter
+        run: npm test
 
   # 2. FastAPI + LangGraph AI Service
   ai-service-ci:

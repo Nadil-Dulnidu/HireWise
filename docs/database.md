@@ -12,7 +12,7 @@
 The HireWise data architecture is built around three core design tenets:
 1. **Multi-Tenant Segregation**: Shared database with `CompanyId` scoping for organizational isolation (Recruiters, Interviewers, Jobs, Departments), paired with global candidate discovery.
 2. **Auditability & Traceability**: Every mutating operation automatically generates immutable JSONB delta records in the `AuditLogs` table.
-3. **Temporal Soft-Deletion**: Standard `BaseEntity` tracks timestamps and enables soft deletion (`IsDeleted`, `DeletedAt`), guarded by EF Core Global Query Filters.
+3. **Soft deletion** preserves timestamps and records `IsDeleted` and `DeletedAt`. Prisma queries apply these filters to the rows and relations exposed by the API.
 
 ---
 
@@ -346,39 +346,12 @@ Immutable ledger recording every database write operation.
 
 ## 4. Query Filtering & Tenant Scoping
 
-EF Core configuration implements transparent tenant security:
-
-```csharp
-// Global Query Filter for Soft Delete across all BaseEntities
-modelBuilder.Entity<Job>().HasQueryFilter(e => !e.IsDeleted);
-
-// In Controllers / Repositories:
-// Tenant scoping is enforced via ICurrentUserService.CompanyId:
-if (currentUserService.Role == UserRole.RECRUITER)
-{
-    query = query.Where(j => j.CompanyId == currentUserService.CompanyId);
-}
-```
+The Express routes enforce tenant scope with the company associated with a verified Clerk identity. Prisma queries use the existing `IsDeleted` column, including when traversing related rows. API mutations write entity changes and audit entries in the same transaction.
 
 ---
 
 ## 5. Database Migrations Guide
 
-Entity Framework Core migrations manage schema versions.
+Prisma manages migrations in `apps/api/prisma`. The baseline preserves existing PostgreSQL table names, types, and constraints so the FastAPI service can continue to read and write workflow records. `AvailabilitySlots.StartTime` and `EndTime` stay as PostgreSQL intervals.
 
-### Generating a New Migration
-```bash
-cd apps/api/HireWise.Api
-dotnet ef migrations add <MigrationName> --output-dir Migrations
-```
-
-### Applying Migrations Locally
-```bash
-dotnet ef database update
-```
-
-### Applying Migrations in CI/CD or Production
-Migrations are automatically checked and applied upon startup via `DbInitializer.InitializeAsync()` in `Program.cs`. Alternatively, run the SQL script bundle:
-```bash
-dotnet ef migrations script --idempotent --output bundle.sql
-```
+From `apps/api`, run `npm run db:baseline` to adopt a matching EF database or initialize an empty one. For new schema changes, use `npm exec -- prisma migrate dev --name <change>` against a development database and review the generated SQL. Apply reviewed migrations through `npm run db:deploy` or the Prisma Cloud Run job. [Deployment guide](deployment.md)

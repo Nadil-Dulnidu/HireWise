@@ -9,7 +9,7 @@
 ## 1. Architecture Topology
 
 HireWise supports two deployment paradigms:
-1. **Local Monorepo Orchestration**: A single `docker-compose.yml` spinning up PostgreSQL 16, Redis 7, ASP.NET Core API, FastAPI AI Service, and Vite/Nginx Web Client.
+1. **Local Docker Compose** runs PostgreSQL 16, Redis 7, the Prisma migration service, the Express API, FastAPI, and the web client.
 2. **Production Cloud-Native (GCP)**: A fully automated Terraform deployment using serverless **Google Cloud Run v2**, private **Cloud SQL PostgreSQL**, **Memorystore Redis**, and **Cloud Storage**.
 
 ---
@@ -33,8 +33,8 @@ docker compose ps
 |---|---|---|---|
 | PostgreSQL 16 | `hirewise-postgres` | `5432` | `pg_isready -U hirewise_user` |
 | Redis 7 | `hirewise-redis` | `6379` | `redis-cli ping` |
-| ASP.NET Core API | `hirewise-api` | `5101` | `http://localhost:5101/api/health` |
-| FastAPI AI Service | `hirewise-ai-service`| `8000` | `http://localhost:8000/health` |
+| Express API | `hirewise-api` | `5101` | `http://localhost:5101/api/health` |
+| FastAPI AI Service | `hirewise-ai-service`| `8000` | `http://localhost:8000/api/v1/health` |
 | React Web Client | `hirewise-web` | `3000` | Nginx HTTP response |
 
 ### 2.3 Running the Candidate Mobile App
@@ -84,9 +84,10 @@ terraform apply tfplan
 
 | Service Name | Port | Ingress | Scaling Bounds | Authentication |
 |---|---|---|---|---|
-| `hirewise-api` | 8080 | All / Public | 0 to 10 instances | Public with Clerk JWT validation |
-| `hirewise-ai-service` | 8000 | Internal + VPC | 0 to 5 instances | Protected by `X-Api-Key` header |
-| `hirewise-web` | 80 | All / Public | 1 to 10 instances | Public Nginx reverse proxy |
+| `hirewise-prod-api` | 8080 | Public | 0 to 3 instances by default | Clerk JWT and service callback key |
+| `hirewise-prod-api-migrate` | Job | Private VPC access | One task per execution | Secret Manager PostgreSQL credentials |
+| `hirewise-prod-ai-service` | 8000 | Public | 0 to 2 instances | `X-Api-Key` on workflow routes |
+| `hirewise-prod-web` | 80 | Public | 0 to 2 instances | Public Nginx service |
 
 ---
 
@@ -96,7 +97,7 @@ The `.github/workflows/` directory contains automated GitHub Actions workflows:
 
 ### 4.1 CI Workflow (`.github/workflows/ci.yml`)
 Runs on every Pull Request to `main`:
-- **Backend**: `dotnet build` + `dotnet test`
+- **Backend** runs `npm run build` and `npm test` with PostgreSQL 16, Redis 7, the exported ASP.NET contract, FastAPI with deterministic model responses, and the Flutter SignalR client.
 - **AI Service**: `pytest tests/` + `ruff check`
 - **Web Portal**: `npm run lint` + `npm run build`
 
@@ -107,39 +108,45 @@ Triggered on changes within `apps/mobile/`:
 - `flutter test`
 
 ### 4.3 CD Workflow (`.github/workflows/cd.yml`)
-Triggered on push/merge to `main`:
-1. Authenticates to GCP using **Workload Identity Federation** (no service account keys stored in GitHub).
-2. Builds Docker images for API, AI Service, and Web Client using `docker/` build contexts.
-3. Pushes tagged images to Google Artifact Registry:
-   `us-central1-docker.pkg.dev/<PROJECT_ID>/hirewise/<SERVICE>:<SHA>`
-4. Deploys updated revisions to Cloud Run v2 with zero downtime.
+Pushes to `main` build and publish the Express and Prisma job images and deploy the web and FastAPI revisions. Use the manually triggered workflow to stage and promote the API.
+
+1. Rehearse with a Cloud SQL backup restored into a staging database. Compare the schema, inspect representative records and resume downloads, and run a full recruitment flow with the staging Clerk and FastAPI configuration.
+2. Take a production Cloud SQL backup. If ASP.NET still serves traffic, verify its deployed revision has EF startup migrations disabled before adopting Prisma. Apply the infrastructure configuration and confirm both services use the same callback secret. Confirm `api_cors_origins` contains the existing production web origin.
+3. Run the CD workflow with `api_action=stage`. It executes the single Prisma job through the VPC, starts a zero-traffic revision with tag `express-candidate`, and reports its revision name and candidate URL after checking database health and the public jobs endpoint.
+4. Test Clerk sign-in, a protected recruiter route, a resume download, the AI callback, and a hub connection against the staged revision. Then dispatch `api_action=promote` with the tested revision name. The workflow moves all traffic in one update and prints the previous revision for rollback.
+5. Monitor API errors, PostgreSQL connections, callback failures, and hub connections. Hold the previous ASP.NET image and revision for seven days. Existing connections can reach the Cloud Run timeout during the switch. Flutter releases with an expired reconnect token continue polling persisted notifications until a fresh connection is established.
+
+To roll back, set the previous revision from the promotion run to 100% traffic. The Prisma baseline leaves the application schema compatible with ASP.NET.
+
+```sh
+gcloud run services update-traffic hirewise-prod-api --region=us-central1 --to-revisions="$PREVIOUS_REVISION=100"
+```
 
 ---
 
 ## 5. Environment Variables & Secret Configuration
 
-### 5.1 ASP.NET Core API (`apps/api`)
+### 5.1 Express API (`apps/api`)
 | Variable | Description |
 |---|---|
-| `ASPNETCORE_ENVIRONMENT` | `Production` or `Development` |
-| `ConnectionStrings__DefaultConnection` | PostgreSQL connection string |
-| `Clerk__SecretKey` | Clerk backend API private key |
-| `Clerk__JwksUrl` | JWKS endpoint URL for RS256 token verification |
-| `AiService__BaseUrl` | URL of FastAPI AI service (`http://ai-service:8000` or Cloud Run URL) |
-| `AiService__ApiKey` | Shared secret header (`X-Api-Key`) |
-| `Storage__Provider` | `GcpCloudStorage` (prod) or `LocalStorage` (dev) |
-| `Storage__Gcp__BucketName` | Cloud Storage bucket name for resumes |
-| `GoogleCalendar__Enabled` | `true` or `false` |
-| `Resend__ApiKey` | Resend transactional email API key |
+| `NODE_ENV`, `PORT` | Runtime mode and HTTP port |
+| `DATABASE_URL`, `DATABASE_DIRECT_URL` | PostgreSQL connection URI and optional direct URI for migrations |
+| `REDIS_URL` | Redis URL for notification fan-out, transport state, and rate limits |
+| `CLERK_AUTHORITY`, `CLERK_SECRET_KEY`, `CLERK_WEBHOOK_SECRET` | JWT issuer, Clerk Backend API key, and webhook signing secret |
+| `AI_SERVICE_BASE_URL`, `AI_SERVICE_API_KEY` | FastAPI address and key for outbound workflow calls |
+| `AI_SERVICE_INTERNAL_KEY` | Shared secret for incoming FastAPI callbacks |
+| `STORAGE_PROVIDER`, `GCP_STORAGE_BUCKET`, `UPLOADS_DIR` | GCS or local resume storage configuration |
+| `RESEND_ENABLED`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL` | Transactional email configuration |
+| `CORS_ALLOWED_ORIGINS`, `TRUST_PROXY_HOPS` | Browser origins and reverse proxy configuration |
 
 ### 5.2 FastAPI AI Service (`apps/ai-service`)
 | Variable | Description |
 |---|---|
 | `ENVIRONMENT` | `production` or `development` |
 | `DATABASE_URL` | PostgreSQL connection string for LangGraph persistence |
-| `DOTNET_API_BASE_URL` | URL of ASP.NET Core API for status callbacks |
+| `DOTNET_API_BASE_URL` | HireWise API URL for callbacks and legacy relative resume links |
 | `AI_SERVICE_API_KEY` | Shared secret key for incoming requests |
-| `AI_SERVICE_INTERNAL_KEY` | Shared secret key for outgoing callbacks to API |
+| `DOTNET_API_INTERNAL_KEY` | Shared secret for outgoing callbacks. Matches the Express `AI_SERVICE_INTERNAL_KEY` |
 | `VERTEX_PROJECT_ID` | GCP Project ID for Gemini LLM calls |
 | `VERTEX_LOCATION` | Region (e.g. `us-central1`) |
 

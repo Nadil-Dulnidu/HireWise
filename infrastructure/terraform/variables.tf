@@ -55,7 +55,7 @@ variable "resend_api_key" {
 }
 
 variable "ai_service_api_key" {
-  description = "Secret API Key for inter-service communication between ASP.NET API and FastAPI AI Service"
+  description = "Secret API key for requests from the HireWise API to FastAPI"
   type        = string
   default     = "hw_ai_service_secret_key"
   sensitive   = true
@@ -93,9 +93,21 @@ variable "api_min_instances" {
 }
 
 variable "api_image" {
-  description = "Docker image for ASP.NET Core API Service"
+  description = "Docker image for the HireWise API service"
   type        = string
   default     = "us-docker.pkg.dev/cloudrun/container/hello"
+}
+
+variable "api_migration_image" {
+  description = "Docker image for the Prisma migration Cloud Run job"
+  type        = string
+  default     = "us-docker.pkg.dev/cloudrun/container/hello"
+}
+
+variable "api_cors_origins" {
+  description = "Additional browser origins, including the existing production web hostname"
+  type        = list(string)
+  default     = ["https://hirewise-prod-web-pofxtzi7yq-uc.a.run.app"]
 }
 
 variable "ai_service_image" {

@@ -131,26 +131,28 @@ module "secret_manager" {
 
 # 8. Cloud Run Services (API, AI Service, Web Client)
 module "cloud_run" {
-  source                = "./modules/cloud_run"
-  project_id            = var.project_id
-  project_name          = var.project_name
-  environment           = var.environment
-  region                = var.region
-  backend_sa_email      = module.iam.backend_sa_email
-  frontend_sa_email     = module.iam.frontend_sa_email
-  vpc_connector_id      = module.vpc.connector_id
-  api_image             = var.api_image
-  ai_service_image      = var.ai_service_image
-  web_image             = var.web_image
-  database_url          = module.cloud_sql.database_url
-  redis_url             = module.memorystore.redis_url
-  resume_bucket_name    = module.storage.bucket_name
-  clerk_publishable_key = var.clerk_publishable_key
-  secret_names          = module.secret_manager.secret_names
-  api_min_instances     = var.api_min_instances
-  gemini_model          = var.gemini_model
-  gemini_flash_model    = var.gemini_flash_model
-  gemini_pro_model      = var.gemini_pro_model
+  source                 = "./modules/cloud_run"
+  project_id             = var.project_id
+  project_name           = var.project_name
+  environment            = var.environment
+  region                 = var.region
+  backend_sa_email       = module.iam.backend_sa_email
+  frontend_sa_email      = module.iam.frontend_sa_email
+  vpc_connector_id       = module.vpc.connector_id
+  api_image              = var.api_image
+  api_migration_image    = var.api_migration_image
+  api_cors_origins       = var.api_cors_origins
+  ai_service_image       = var.ai_service_image
+  web_image              = var.web_image
+  database_url           = module.cloud_sql.database_url
+  redis_url              = module.memorystore.redis_url
+  resume_bucket_name     = module.storage.bucket_name
+  clerk_publishable_key  = var.clerk_publishable_key
+  secret_names           = module.secret_manager.secret_names
+  api_min_instances      = var.api_min_instances
+  gemini_model           = var.gemini_model
+  gemini_flash_model     = var.gemini_flash_model
+  gemini_pro_model       = var.gemini_pro_model
   gemini_embedding_model = var.gemini_embedding_model
 
   depends_on = [google_project_service.services, module.storage, module.secret_manager]

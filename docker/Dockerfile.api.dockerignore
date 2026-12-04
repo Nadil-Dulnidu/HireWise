@@ -1,0 +1,15 @@
+**
+!apps/
+!apps/api/
+!apps/api/package*.json
+!apps/api/prisma.config.ts
+!apps/api/tsconfig.json
+!apps/api/contracts/
+!apps/api/contracts/**
+!apps/api/prisma/
+!apps/api/prisma/**
+!apps/api/scripts/
+!apps/api/scripts/**
+!apps/api/src/
+!apps/api/src/**
+apps/api/src/generated/

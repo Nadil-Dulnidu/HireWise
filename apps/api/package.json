@@ -1,0 +1,48 @@
+{
+  "name": "@hirewise/api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "dev": "prisma generate && tsx watch src/server.ts",
+    "build": "prisma generate && tsc",
+    "start": "node dist/src/server.js",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "db:deploy": "prisma migrate deploy",
+    "db:baseline": "tsx scripts/baseline.ts"
+  },
+  "dependencies": {
+    "@google-cloud/storage": "^7.19.0",
+    "@prisma/adapter-pg": "7.8.0",
+    "@prisma/client": "7.8.0",
+    "cors": "^2.8.5",
+    "dotenv": "^17.2.3",
+    "express": "^5.1.0",
+    "helmet": "^8.1.0",
+    "jose": "^6.1.2",
+    "multer": "^2.0.2",
+    "pg": "^8.16.3",
+    "pino": "^10.1.0",
+    "redis": "^5.10.0",
+    "resend": "^6.5.2",
+    "svix": "^1.82.0",
+    "swagger-ui-dist": "^5.36.0",
+    "ws": "^8.18.3",
+    "zod": "^4.1.13"
+  },
+  "devDependencies": {
+    "@microsoft/signalr": "^10.0.11",
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.5",
+    "@types/multer": "^2.0.0",
+    "@types/node": "^24.10.0",
+    "@types/pg": "^8.15.6",
+    "@types/ws": "^8.18.1",
+    "prisma": "7.8.0",
+    "tsx": "^4.20.6",
+    "typescript": "^5.9.3"
+  }
+}

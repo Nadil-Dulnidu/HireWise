@@ -95,8 +95,8 @@ class DocumentParser:
             path_or_url,
             clean_path,
             os.path.join(os.getcwd(), clean_path),
-            os.path.join(os.getcwd(), "..", "api", "HireWise.Api", clean_path),
-            os.path.join(os.getcwd(), "apps", "api", "HireWise.Api", clean_path),
+            os.path.join(os.getcwd(), "..", "api", clean_path),
+            os.path.join(os.getcwd(), "apps", "api", clean_path),
             os.path.abspath(
                 os.path.join(
                     current_dir,
@@ -105,12 +105,9 @@ class DocumentParser:
                     "..",
                     "..",
                     "api",
-                    "HireWise.Api",
+
                     clean_path,
                 )
-            ),
-            os.path.join(
-                "c:\\nadil-dulnidu\\HireWise\\apps\\api\\HireWise.Api", clean_path
             ),
         ]
 

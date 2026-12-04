@@ -37,9 +37,21 @@ variable "vpc_connector_id" {
 }
 
 variable "api_image" {
-  description = "Docker image URI for ASP.NET Core API service"
+  description = "Docker image URI for the HireWise API service"
   type        = string
   default     = "us-docker.pkg.dev/cloudrun/container/hello"
+}
+
+variable "api_migration_image" {
+  description = "Docker image URI for the Prisma migration job"
+  type        = string
+  default     = "us-docker.pkg.dev/cloudrun/container/hello"
+}
+
+variable "api_cors_origins" {
+  description = "Additional browser origins for the HireWise API"
+  type        = list(string)
+  default     = []
 }
 
 variable "ai_service_image" {
