@@ -17,7 +17,7 @@ The AI Service is structured using Python 3.11, FastAPI, and LangGraph:
   5. `question_generator_agent.py`: Formulates customized interview questions with scoring criteria.
   6. `scheduling_agent.py`: Harmonizes candidate and interviewer timeslots.
 - **Persistence (`src/ai_service/db/`)**: Stores workflow graph state directly into PostgreSQL `jsonb` tables for resumability and auditability.
-- **REST API (`src/ai_service/api/`)**: Endpoints for starting workflows (`POST /api/v1/workflows/start`), inspecting states, and health monitoring.
+- **REST API (`src/ai_service/api/`)**: Endpoints for starting workflows (`POST /api/v1/workflows/evaluate`), inspecting states, and health monitoring.
 
 ---
 
@@ -37,7 +37,7 @@ ENVIRONMENT=development
 DATABASE_URL=postgresql://hirewise_user:hirewise_secure_password_dev@localhost:5432/hirewise_db
 DOTNET_API_BASE_URL=http://localhost:5101
 AI_SERVICE_API_KEY=hw_ai_service_secret_key
-AI_SERVICE_INTERNAL_KEY=hw_internal_callback_key
+DOTNET_API_INTERNAL_KEY=hw_internal_callback_key
 OPENAI_API_KEY=sk-your-openai-api-key-here
 OPENAI_MODEL=gpt-4o-mini
 ```
@@ -78,6 +78,5 @@ ruff check .
 ---
 
 ## 📚 Related Documentation
-- [AI Architecture & LangGraph Documentation](../../docs/ai_architecture.md)
-- [API Reference Guide](../../docs/api.md)
-- [ADR-0004: FastAPI & LangGraph StateGraph](../../docs/adr/0004-fastapi-langgraph-ai-service.md)
+- [System architecture](../../README.md#how-the-system-fits-together)
+- [API reference](../../README.md#api-data-and-access)

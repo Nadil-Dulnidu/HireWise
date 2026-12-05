@@ -70,7 +70,4 @@ npm run lint
 ---
 
 ## 📚 Related Documentation
-- [System Architecture](../../docs/architecture.md)
-- [API Reference](../../docs/api.md)
-- [Live Demo Script](../../docs/demo_script.md)
-- [Candidate Mobile Implementation Plan](../../docs/mobile/implementation_plan.md)
+- [HireWise project guide](../../README.md)

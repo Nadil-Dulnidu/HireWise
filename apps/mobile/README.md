@@ -51,7 +51,7 @@ The official Flutter mobile application for **candidates** on the **HireWise** A
    - Sign out and session revocation via Clerk.
 
 9. **Real-time Notifications**:
-   - Real-time push updates powered by ASP.NET Core SignalR (`/hubs/notifications`).
+   - Real-time push updates powered by the Express API’s SignalR-compatible hub (`/hubs/notifications`).
    - In-app unread badge counter on home and notifications tab.
    - Mark individual notification as read or mark all notifications as read.
    - Direct navigation to relevant application or interview upon notification tap.
@@ -124,12 +124,12 @@ Create or update `apps/mobile/env.development.json`:
 
 ```json
 {
-  "API_BASE_URL": "http://10.0.2.2:5101/api",
+  "API_BASE_URL": "http://10.0.2.2:5101",
   "CLERK_PUBLISHABLE_KEY": "pk_test_your_clerk_key_here"
 }
 ```
 
-> **Note for Android Emulator**: Use `http://10.0.2.2:5101/api` to connect to the host machine's ASP.NET Core API.
+> **Note for Android Emulator**: Use `http://10.0.2.2:5101/api` to connect to the host machine's Express API.
 > **Note for iOS Simulator**: Use `http://localhost:5101/api`.
 > **Note for Physical Device**: Use your local machine's LAN IP, e.g., `http://192.168.1.100:5101/api`.
 
